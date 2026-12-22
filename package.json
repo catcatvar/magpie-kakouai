@@ -1,0 +1,37 @@
+{
+  "name": "magpie-kakouai",
+  "version": "0.2.0",
+  "description": "Magpie / OpenCode provider plugin for kakouai (卡扣AI): sign in with your kakouai account, pick a model group, use its DeepSeek, GLM, GPT, Claude, Gemini and MiniMax models, and let Magpie check in daily.",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "kakouai",
+    "kakouai-auth"
+  ],
+  "license": "MIT",
+  "author": "catcatvar",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/catcatvar/magpie-kakouai"
+  },
+  "homepage": "https://github.com/catcatvar/magpie-kakouai#readme",
+  "bugs": {
+    "url": "https://github.com/catcatvar/magpie-kakouai/issues"
+  },
+  "magpie": {
+    "name": "卡扣AI",
+    "maxConcurrency": 20,
+    "icon": "https://api.ccmax.lol/api/v1/settings/images/site_logo"
+  }
+}

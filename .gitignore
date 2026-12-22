@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.zip
+*.log
+.env
+plugin-auth.json
+.sandbox/
