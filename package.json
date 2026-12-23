@@ -1,6 +1,6 @@
 {
   "name": "magpie-kakouai",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Magpie / OpenCode provider plugin for kakouai (卡扣AI): sign in with your kakouai account, pick a model group, use its DeepSeek, GLM, GPT, Claude, Gemini and MiniMax models, and let Magpie check in daily.",
   "type": "module",
   "main": "./index.mjs",

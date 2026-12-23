@@ -25,6 +25,7 @@ import {
   specFor,
 } from "./context.mjs"
 import { KakouaiError, friendlyError, getV1Models } from "./kakouai.mjs"
+import { deviceHeaders } from "./device.mjs"
 
 /** 每 token 美元价 → 每百万 token 美元价（乘分组倍率） */
 function perMillion(perToken, rate = 1) {
@@ -142,7 +143,7 @@ export function modelsHook() {
 
     let list
     try {
-      list = await getV1Models(key, { signal: ctx?.signal })
+      list = await getV1Models(key, { signal: ctx?.signal, headers: deviceHeaders(auth) })
     } catch (e) {
       const msg = `读取卡扣AI 模型列表失败：${friendlyError(e)}`
       if (e instanceof KakouaiError && e.status === 401) {

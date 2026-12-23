@@ -38,6 +38,7 @@ import {
   getModelPlaza,
   getV1Models,
 } from "./kakouai.mjs"
+import { deviceHeaders, deviceProfile } from "./device.mjs"
 
 // ---------------------------------------------------------------------------
 // 分组选项（登录时给 select 提问用）
@@ -109,14 +110,15 @@ export async function completeAccountSignIn(inputs) {
 
   if (!email || !password) throw new KakouaiError("缺少卡扣AI 邮箱或密码", { status: 0 })
 
-  const login = await loginWithPassword(email, password)
+  const dh = deviceHeaders({ metadata: { email } })
+  const login = await loginWithPassword(email, password, { headers: dh })
   const user = login.user ?? {}
 
   const group = await resolveGroup(groupId)
   if (!group) throw new KakouaiError(`找不到所选分组（${inputs?.group ?? "未选"}），请重新登录并重选分组`, { status: 0 })
 
   // 复用该分组下已有的、由本插件创建的 Key；没有才新建。绝不改动用户其它 Key。
-  const keys = await listApiKeys(login.access_token)
+  const keys = await listApiKeys(login.access_token, { headers: dh })
   let key = keys.find(
     (k) =>
       Number(k.group_id) === group.id &&
@@ -125,7 +127,7 @@ export async function completeAccountSignIn(inputs) {
   )
   let created = false
   if (!key) {
-    key = await createApiKey(login.access_token, { name: PLUGIN_KEY_NAME, groupId: group.id })
+    key = await createApiKey(login.access_token, { name: PLUGIN_KEY_NAME, groupId: group.id, headers: dh })
     created = true
   }
   if (!key?.key) throw new KakouaiError("没有得到可用的卡扣AI API Key", { status: 0 })
@@ -155,6 +157,7 @@ export async function completeAccountSignIn(inputs) {
       keyId: key.id,
       keyName: String(key.name ?? PLUGIN_KEY_NAME),
       keyCreated: created,
+      deviceId: deviceProfile({ metadata: { email } }).id,
     },
   }
 }
@@ -219,7 +222,7 @@ export function apiKeyMethod() {
       const apiKey = String(inputs?.apiKey ?? "").trim()
       if (!apiKey) return { type: "failed", error: "请输入卡扣AI API Key" }
       try {
-        const models = await getV1Models(apiKey)
+        const models = await getV1Models(apiKey, { headers: deviceHeaders({ key: apiKey }) })
         if (!models.length) return { type: "failed", error: "这个 API Key 下列不出任何模型，请确认 Key 属于可用分组" }
         const platform = inferPlatform(models[0].id)
         const tail = apiKey.slice(-6)
@@ -256,7 +259,7 @@ export function refreshHook() {
     if (!rt) return {}
 
     try {
-      const d = await refreshTokens(rt)
+      const d = await refreshTokens(rt, { headers: deviceHeaders(auth) })
       const expiresIn = Number(d.expires_in)
       return {
         access: d.access_token,
@@ -290,6 +293,7 @@ export function loaderHook() {
     return {
       baseURL: apiBaseFor(platform),
       apiKey: auth.key,
+      headers: deviceHeaders(auth),
     }
   }
 }
@@ -318,10 +322,11 @@ export function usageHook() {
     if (!token) {
       return { error: "API Key 账号没有余额与用量读数", windows: [] }
     }
+    const dh = deviceHeaders(auth)
 
     let me
     try {
-      me = await getMe(token, { signal })
+      me = await getMe(token, { signal, headers: dh })
     } catch (e) {
       if (e instanceof KakouaiError && e.status === 401) {
         return { error: "卡扣AI 登录已过期，请重新登录", signIn: "expired", windows: [] }
@@ -331,7 +336,7 @@ export function usageHook() {
 
     let stats = null
     try {
-      stats = await getUsageDashboard(token, { signal })
+      stats = await getUsageDashboard(token, { signal, headers: dh })
     } catch (e) {
       if (e instanceof KakouaiError && e.status === 401) {
         return { error: "卡扣AI 登录已过期，请重新登录", signIn: "expired", windows: [] }
@@ -409,11 +414,12 @@ export function checkinHook() {
     if (!token) {
       return { outcome: "ineligible", message: "API Key 账号不能自动签到，请用账号密码登录" }
     }
+    const dh = deviceHeaders(auth)
 
     /** @type {any} */
     let reward = null
     try {
-      reward = await getCheckinReward(token)
+      reward = await getCheckinReward(token, { headers: dh })
     } catch (e) {
       if (e instanceof KakouaiError && e.status === 401) throw checkinExpired()
       // 读奖励失败不直接判死，继续尝试提交；站点可能只是这个只读接口暂时不可用
@@ -429,7 +435,7 @@ export function checkinHook() {
     }
 
     try {
-      const data = await claimCheckin(token)
+      const data = await claimCheckin(token, { headers: dh })
       const amount = Number(data?.amount ?? reward?.amount)
       const credit = Number.isFinite(amount) && amount > 0 ? amount : 0
       return {
@@ -442,8 +448,15 @@ export function checkinHook() {
       if (e instanceof KakouaiError && e.status === 401) throw checkinExpired()
 
       const s = `${e?.reason ?? ""} ${e?.message ?? e}`.toUpperCase()
-      if (s.includes("USER_ALREADY_CLAIMED") || s.includes("CLIENT_ALREADY_CLAIMED")) {
+      if (s.includes("USER_ALREADY_CLAIMED")) {
         return { outcome: "done", message: "今日已签到", until: nextBeijingMidnight() }
+      }
+      if (s.includes("CLIENT_ALREADY_CLAIMED")) {
+        return {
+          outcome: "ineligible",
+          message: "这台设备今天已被其他账号签到，这个账号今天不能再领取（每个账号仍需要独立设备）",
+          until: nextBeijingMidnight(),
+        }
       }
       if (
         s.includes("DEVICE_VERIFICATION_REQUIRED") ||

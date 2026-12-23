@@ -39,7 +39,7 @@ export const WEBSITE = "https://api.kakouai.com/register?aff=BUQRCKRMFY7H"
 export const KEYS_URL = `${SITE}/keys`
 export const ICON = `${API_HOST}/api/v1/settings/images/site_logo`
 
-export const USER_AGENT = "magpie-kakouai/0.2.0"
+export const USER_AGENT = "magpie-kakouai/0.2.1"
 export const MAX_CONCURRENCY = 20
 export const REFRESH_LEAD_MS = 10 * 60 * 1000
 

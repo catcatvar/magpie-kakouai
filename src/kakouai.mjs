@@ -116,10 +116,12 @@ export async function httpJson(url, opts = {}) {
 
 /** /api/v1 接口：解包 data。 */
 async function apiData(path, opts = {}) {
-  const { method = "GET", token, body, signal, timeoutMs } = opts
+  const { method = "GET", token, body, signal, timeoutMs, headers = {} } = opts
+  const h = { ...headers }
+  if (token) h.authorization = `Bearer ${token}`
   const json = await httpJson(`${API_BASE}${path}`, {
     method,
-    ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    headers: h,
     ...(body === undefined ? {} : { body }),
     signal,
     timeoutMs,
@@ -136,8 +138,8 @@ async function apiData(path, opts = {}) {
  * 邮箱 + 密码登录。成功返回登录数据（access_token / refresh_token / expires_in / user）。
  * 两步验证：站点会回 requires_2fa（没有 access_token），这里抛出可读错误。
  */
-export async function loginWithPassword(email, password, { signal } = {}) {
-  const data = await apiData("/auth/login", { method: "POST", body: { email, password }, signal, timeoutMs: 30000 })
+export async function loginWithPassword(email, password, { signal, headers } = {}) {
+  const data = await apiData("/auth/login", { method: "POST", body: { email, password }, signal, timeoutMs: 30000, headers })
   if (data && (data.requires_2fa === true || (!data.access_token && data.temp_token))) {
     throw new KakouaiError("这个账号开了两步验证（2FA）。请先用「卡扣AI API Key」方式登录，或关闭 2FA 后重试。", {
       status: 0,
@@ -149,18 +151,18 @@ export async function loginWithPassword(email, password, { signal } = {}) {
 }
 
 /** 续期：旧 refresh_token 用一次就失效（实测），调用方必须用返回的新值替换。 */
-export async function refreshTokens(refreshToken, { signal } = {}) {
-  const data = await apiData("/auth/refresh", { method: "POST", body: { refresh_token: refreshToken }, signal, timeoutMs: 30000 })
+export async function refreshTokens(refreshToken, { signal, headers } = {}) {
+  const data = await apiData("/auth/refresh", { method: "POST", body: { refresh_token: refreshToken }, signal, timeoutMs: 30000, headers })
   if (!data?.access_token) throw new KakouaiError("续期响应里没有 access_token", { status: 0 })
   return data
 }
 
-export async function getMe(token, { signal } = {}) {
-  return apiData("/auth/me", { token, signal })
+export async function getMe(token, { signal, headers } = {}) {
+  return apiData("/auth/me", { token, signal, headers })
 }
 
-export async function getUsageDashboard(token, { signal } = {}) {
-  return apiData("/usage/dashboard/stats", { token, signal })
+export async function getUsageDashboard(token, { signal, headers } = {}) {
+  return apiData("/usage/dashboard/stats", { token, signal, headers })
 }
 
 // ---------------------------------------------------------------------------
@@ -171,16 +173,16 @@ export async function getUsageDashboard(token, { signal } = {}) {
  * 签到奖励配置：{versionId, amount, default_amount, configured, checked_in_today}
  * 请求不带 body，只带账号 JWT。
  */
-export async function getCheckinReward(token, { signal } = {}) {
-  return apiData("/client/checkin/reward?versionId=web&timezone=Asia%2FShanghai", { token, signal })
+export async function getCheckinReward(token, { signal, headers } = {}) {
+  return apiData("/client/checkin/reward?versionId=web&timezone=Asia%2FShanghai", { token, signal, headers })
 }
 
 /**
  * 提交签到。成功时 data 里通常有 amount / new_balance / next_checkin_at；
  * 今日已签会抛 HTTP 409 + reason CHECKIN_USER_ALREADY_CLAIMED。
  */
-export async function claimCheckin(token, { signal } = {}) {
-  return apiData("/client/checkin", { method: "POST", token, body: {}, signal })
+export async function claimCheckin(token, { signal, headers } = {}) {
+  return apiData("/client/checkin", { method: "POST", token, body: {}, signal, headers })
 }
 
 // ---------------------------------------------------------------------------
@@ -188,12 +190,12 @@ export async function claimCheckin(token, { signal } = {}) {
 // ---------------------------------------------------------------------------
 
 /** 列出该账号名下的全部 API Key（逐页取完，最多 10 页）。 */
-export async function listApiKeys(token, { signal } = {}) {
+export async function listApiKeys(token, { signal, headers } = {}) {
   const items = []
   let page = 1
   let pages = 1
   do {
-    const d = await apiData(`/keys?page=${page}&page_size=100`, { token, signal })
+    const d = await apiData(`/keys?page=${page}&page_size=100`, { token, signal, headers })
     if (Array.isArray(d?.items)) items.push(...d.items)
     pages = Number(d?.pages) || 1
     page += 1
@@ -202,8 +204,8 @@ export async function listApiKeys(token, { signal } = {}) {
 }
 
 /** 新建一个 API Key。返回的 data 里带完整 key（sk-…）。 */
-export async function createApiKey(token, { name, groupId, signal } = {}) {
-  const data = await apiData("/keys", { method: "POST", token, body: { name, group_id: Number(groupId) }, signal })
+export async function createApiKey(token, { name, groupId, signal, headers } = {}) {
+  const data = await apiData("/keys", { method: "POST", token, body: { name, group_id: Number(groupId) }, signal, headers })
   if (!data?.key) throw new KakouaiError("创建 API Key 的响应里没有 key", { status: 0 })
   return data
 }
@@ -227,9 +229,9 @@ export async function getModelPlaza({ signal, maxAgeMs = PLAZA_TTL_MS } = {}) {
 }
 
 /** 某个分组的模型列表（/v1/models 是权威：站点广场与实际可用的列表并不完全一致）。 */
-export async function getV1Models(apiKey, { signal } = {}) {
+export async function getV1Models(apiKey, { signal, headers } = {}) {
   const json = await httpJson(`${V1_BASE}/models`, {
-    headers: { authorization: `Bearer ${apiKey}` },
+    headers: { ...headers, authorization: `Bearer ${apiKey}` },
     signal,
     timeoutMs: 20000,
   })
